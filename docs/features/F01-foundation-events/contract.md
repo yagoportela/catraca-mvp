@@ -134,7 +134,7 @@ PSQL "select email || '|' || role from users
                       'participante@catraca.local')
       order by email;"
 
-PSQL "select label || '|' || length(key_hash) from partner_api_keys
+PSQL "select label, length(key_hash) from partner_api_keys
       where label = 'seed';"
 ```
 
@@ -190,9 +190,10 @@ curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' \
   --data-urlencode 'password=catraca123'
 # 303 ...
 
-PSQL "select left(password_hash, 6) || '|' || (password_hash = 'catraca123')
+PSQL "select left(password_hash, 6),
+             case when password_hash = 'catraca123' then 'true' else 'false' end
       from users where email = '$EMAIL_P';"
-# scrypt|f
+# scrypt|false
 
 EMAIL_P_UPPER=$(printf '%s' "$EMAIL_P" | tr '[:lower:]' '[:upper:]')
 curl -sS -o /dev/null -w '%{http_code}\n' \
