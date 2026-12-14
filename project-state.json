@@ -71,7 +71,7 @@
       "id": "F04",
       "name": "F04-checkin-dashboard",
       "wave": 3,
-      "status": "pending",
+      "status": "implemented",
       "latestReport": null,
       "directory": "docs/features/F04-checkin-dashboard",
       "spec": "docs/features/F04-checkin-dashboard/spec.md",
