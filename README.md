@@ -1,6 +1,6 @@
 # Catraca
 
-MVP de venda de ingressos para eventos pequenos: shows em bar, workshops e meetups. Este repositório implementa as features em waves; no estado atual, a **F01 — foundation-events (Wave 1)** e a **F02 — purchase-gateway (Wave 2)** estão implementadas e os gates estão verdes. As features ainda **não** foram marcadas como `done`: falta a avaliação independente.
+MVP de venda de ingressos para eventos pequenos: shows em bar, workshops e meetups. Este repositório implementa as features em waves; no estado atual, a **F01 — foundation-events (Wave 1)**, a **F02 — purchase-gateway (Wave 2)** e a **F03 — partner-api (Wave 3)** estão implementadas e os gates estão verdes. As features ainda **não** foram marcadas como `done`: falta a avaliação independente.
 
 ## Como rodar
 
@@ -24,10 +24,10 @@ Pré-requisitos:
 | Nome | Endereço |
 |---|---|
 | `$WEB` | `http://localhost:3000` |
-| `$API` | `http://localhost:3000/api/partner` — contrato fixo previsto para a F03; ainda não implementado |
+| `$API` | `http://localhost:3000/api/partner` — API de parceiros da F03 |
 | Health | `http://localhost:3000/health` e `http://localhost:3000/health/ready` |
 
-Atualmente existem a vitrine pública `/`, o detalhe `/events/:id`, a compra `POST /events/:id/purchase`, “Meus ingressos” `/tickets`, cadastro/login/logout de participante, login de organizador, lista de eventos do organizador, criação/edição/publicação e a página de gestão em `/organizer/events/:id`. A API de parceiros, o check-in, o painel e o cancelamento entram nas waves seguintes.
+Atualmente existem a vitrine pública `/`, o detalhe `/events/:id`, a compra `POST /events/:id/purchase`, “Meus ingressos” `/tickets`, cadastro/login/logout de participante, login de organizador, lista de eventos do organizador, criação/edição/publicação, a página de gestão em `/organizer/events/:id` e a API de parceiros. O check-in, o painel e o cancelamento entram nas features seguintes.
 
 ## Credenciais da seed
 
@@ -41,6 +41,35 @@ A seed é idempotente: pode ser executada em toda subida e novamente sem duplica
 
 Chave de parceiro: `catraca-partner-key` (também em `.env.example`). Não há chave real de pagamento; o gateway é simulado e assíncrono. Cartões de teste: final `0001` aprova em 2–5 s, `0002` recusa em 2–5 s, `0003` aprova em 30–40 s, `0004` recusa em 30–40 s e qualquer outro final recusa em 2–5 s.
 
+## API de parceiros
+
+A base é `http://localhost:3000/api/partner`. Todas as rotas exigem o cabeçalho:
+
+```http
+X-Api-Key: catraca-partner-key
+```
+
+Sem a chave ou com chave inválida, a resposta é `401` com `{"error":"unauthorized"}`.
+
+```bash
+# Eventos publicados e não cancelados
+curl -sS -H "X-Api-Key: catraca-partner-key" \
+  http://localhost:3000/api/partner/events
+
+# Compra de um ingresso
+curl -sS -X POST \
+  http://localhost:3000/api/partner/events/$EVENT_ID/purchases \
+  -H "X-Api-Key: catraca-partner-key" \
+  -H "Content-Type: application/json" \
+  -d '{"buyerEmail":"ana@example.com","cardNumber":"4000000000000001"}'
+
+# Consulta de um ingresso de qualquer canal
+curl -sS -H "X-Api-Key: catraca-partner-key" \
+  http://localhost:3000/api/partner/tickets/$TICKET_ID
+```
+
+Erros do contrato: `422 {"error":"invalid_request"}`, `404 {"error":"event_not_available"}`, `409 {"error":"sold_out"}` e `404 {"error":"ticket_not_found"}`. A API sempre responde JSON, inclusive em rota desconhecida sob `/api/partner`.
+
 ## Mapa dos artefatos
 
 | Caminho | Conteúdo |
@@ -50,10 +79,10 @@ Chave de parceiro: `catraca-partner-key` (também em `.env.example`). Não há c
 | `docs/prd.md` | PRD com features, Provides/Consumes, grafo, waves, AC-* e XF-*. |
 | `docs/features/F01-foundation-events/` | `spec.md`, `plan.md` e `contract.md` da F01. |
 | `docs/features/F02-purchase-gateway/` | `spec.md`, `plan.md` e `contract.md` da F02. |
-| `docs/features/F03-partner-api/` | Artefatos de planejamento da F03. |
+| `docs/features/F03-partner-api/` | `spec.md`, `plan.md` e `contract.md` da F03. |
 | `docs/features/F04-checkin-dashboard/` | Artefatos de planejamento da F04. |
 | `docs/features/F05-event-cancellation/` | Artefatos de planejamento da F05. |
-| `reports/` | Relatórios independentes `eval-NNN.md`; ainda não há relatório da F01/F02 (ver `reports/README.md`). |
+| `reports/` | Relatórios independentes `eval-NNN.md`; ainda não há relatório da F01/F02/F03 (ver `reports/README.md`). |
 | `project-state.json` | Memória do projeto: status e relatório mais recente por feature. |
 | `scripts/up.sh`, `scripts/down.sh`, `scripts/gates.sh` | Harness oficial. |
 | `compose.yml` | PostgreSQL 16 (`db`) e app (`app`). Volume nomeado `catraca_pgdata`. |
@@ -76,7 +105,8 @@ Chave de parceiro: `catraca-partner-key` (também em `.env.example`). Não há c
 - **R07 (concorrência):** o motor de compra roda em uma transação com `SELECT ... FOR UPDATE` na linha do evento antes de contar `pending + confirmed` e inserir o ingresso. A vitrine e a futura API de parceiros usam o mesmo serviço. O teste de aceite dispara 30 compras simultâneas em evento de lotação 5, duas vezes, e exige exatamente 5 aceites e 25 recusas.
 - **Disponibilidade (R05):** uma única consulta/definição conta `pending + confirmed`; `availableSeats` é `max(capacity - ocupadas, 0)` e evento cancelado tem 0. A vitrine, o detalhe e a compra compartilham essa definição; a compra sempre reconta sob lock.
 - **Gateway simulado:** assíncrono via timer em processo, resultado determinado pelo final do cartão, sem persistir o número completo nem criar tabela de jobs. O callback é condicional (`UPDATE ... WHERE id=$1 AND status='pending'`), então respostas tardias não sobrescrevem `cancelled`/`refunded`. `GATEWAY_DELAY_SCALE=1` é o padrão; testes automatizados usam escala pequena.
-- **Avaliação independente:** quem implementou não avalia. F01 e F02 serão avaliadas por agentes separados contra os respectivos `contract.md`; os relatórios gerados em `reports/` são imutáveis após o commit.
+- **API de parceiros (F03):** adaptador HTTP fino sob `/api/partner`, autenticado por `X-Api-Key` comparado ao SHA-256 da seed. A listagem usa a disponibilidade da F02, a compra chama o mesmo `purchaseTicket` e a consulta lê os ingressos de qualquer canal. O prefixo sempre responde JSON e não usa sessão/cookie.
+- **Avaliação independente:** quem implementou não avalia. F01, F02 e F03 serão avaliadas por agentes separados contra os respectivos `contract.md`; os relatórios gerados em `reports/` são imutáveis após o commit.
 
 ## Testes
 
@@ -89,7 +119,7 @@ Chave de parceiro: `catraca-partner-key` (também em `.env.example`). Não há c
 5. roda `npm run typecheck` e `npm test` dentro do container;
 6. derruba o banco de teste e o serviço efêmero ao final.
 
-A suíte cobre parsers de preço/data/lotação, hash de senha, sessão, guards, migrations/seed, cadastro/login/logout, criação/edição/publicação de eventos, R13, piso de lotação, preço histórico, constraints do schema, cartão, decisão/delay do gateway, disponibilidade, vitrine, compra, “Meus ingressos”, isolamento entre participantes, callback condicional e concorrência de compra/publicação. O teste de R07 dispara 30 compras simultâneas em evento de lotação 5, duas vezes, e exige 5 aceites e 25 recusas em cada rodada. Os testes de integração usam `TEST_DATABASE_URL` e só rodam no banco descartável.
+A suíte cobre parsers de preço/data/lotação, hash de senha, sessão, guards, migrations/seed, cadastro/login/logout, criação/edição/publicação de eventos, R13, piso de lotação, preço histórico, constraints do schema, cartão, decisão/delay do gateway, disponibilidade, vitrine, compra, “Meus ingressos”, isolamento entre participantes, callback condicional, concorrência de compra/publicação, autenticação da API de parceiros, validação/precedência de erros, serialização exata, compra/consulta de ingressos e concorrência 30/5 pela API. O teste de R07 dispara 30 compras simultâneas em evento de lotação 5, duas vezes, e exige 5 aceites e 25 recusas em cada rodada. Os testes de integração usam `TEST_DATABASE_URL` e só rodam no banco descartável.
 
 ## Desenvolvimento local
 
@@ -102,4 +132,4 @@ npm run test        # integração é pulada sem TEST_DATABASE_URL
 
 ## PRs da wave paralela
 
-A Wave 3 (F03/F04/F05) ainda não foi iniciada; portanto ainda não há PRs dessa wave. A implementação atual está na branch `feat/F02-purchase-gateway`. Os links serão adicionados ao README quando a Wave 3 for integrada.
+A Wave 3 (F03/F04/F05) está em andamento; a F03 está implementada, mas F04/F05 ainda não. Portanto ainda não há PRs da wave paralela. A implementação atual está na branch `feat/F03-partner-api`. Os links serão adicionados ao README quando a Wave 3 for integrada.

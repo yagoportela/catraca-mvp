@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "project": "Catraca",
   "updatedAt": "2026-12-13",
-  "currentWave": 2,
+  "currentWave": 3,
   "source": {
     "brief": "docs/brief.md",
     "prd": "docs/prd.md",
@@ -60,7 +60,7 @@
       "id": "F03",
       "name": "F03-partner-api",
       "wave": 3,
-      "status": "pending",
+      "status": "implemented",
       "latestReport": null,
       "directory": "docs/features/F03-partner-api",
       "spec": "docs/features/F03-partner-api/spec.md",
