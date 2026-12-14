@@ -22,6 +22,7 @@ import {
   checkInMessage,
   checkInTicket,
 } from '../services/checkin';
+import { cancelEvent } from '../services/cancellation';
 
 export interface OrganizerRouteDependencies {
   pool: Pool;
@@ -96,6 +97,7 @@ function eventPageData(
     notice: null,
     canEdit: event.status !== 'cancelled',
     canPublish: event.status === 'draft',
+    canCancel: event.status === 'published',
     panel: EMPTY_PANEL,
     checkInMessage: null,
     checkInCode: '',
@@ -306,7 +308,9 @@ export function registerOrganizerRoutes(
         ? 'Evento criado como rascunho.'
         : query.updated === '1'
           ? 'Evento atualizado.'
-          : null;
+          : query.cancelled === '1'
+            ? 'Evento cancelado.'
+            : null;
     const panel = (await getEventPanel(pool, event.id)) ?? EMPTY_PANEL;
 
     return sendPage(
@@ -348,6 +352,28 @@ export function registerOrganizerRoutes(
         checkInMessage: checkInMessage(decision),
         checkInCode: rawCode.trim().toUpperCase(),
       }),
+    );
+  });
+
+  app.post('/organizer/events/:id/cancel', async (request, reply) => {
+    const user = await requireOrganizer(request, reply);
+    if (!user) {
+      return reply;
+    }
+
+    const eventId = requestParam(request, 'id');
+    const decision = await cancelEvent(pool, eventId, user.id);
+
+    if (decision === 'not_found') {
+      return sendErrorPage(reply, 404, 'Evento não encontrado');
+    }
+    if (decision === 'not_published') {
+      return sendErrorPage(reply, 409, 'Evento não publicado');
+    }
+
+    return redirect(
+      reply,
+      `/organizer/events/${encodeURIComponent(eventId)}?cancelled=1`,
     );
   });
 
