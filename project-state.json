@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "project": "Catraca",
   "updatedAt": "2026-12-13",
-  "currentWave": 1,
+  "currentWave": 2,
   "source": {
     "brief": "docs/brief.md",
     "prd": "docs/prd.md",
@@ -49,7 +49,7 @@
       "id": "F02",
       "name": "F02-purchase-gateway",
       "wave": 2,
-      "status": "pending",
+      "status": "implemented",
       "latestReport": null,
       "directory": "docs/features/F02-purchase-gateway",
       "spec": "docs/features/F02-purchase-gateway/spec.md",
