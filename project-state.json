@@ -38,7 +38,7 @@
       "id": "F01",
       "name": "F01-foundation-events",
       "wave": 1,
-      "status": "pending",
+      "status": "implemented",
       "latestReport": null,
       "directory": "docs/features/F01-foundation-events",
       "spec": "docs/features/F01-foundation-events/spec.md",
