@@ -1,6 +1,6 @@
 # Catraca
 
-MVP de venda de ingressos para eventos pequenos: shows em bar, workshops e meetups. Este repositório implementa as features em waves; no estado atual, as **cinco features F01–F05** estão implementadas e os gates estão verdes. As features ainda **não** foram marcadas como `done`: falta a avaliação independente.
+MVP de venda de ingressos para eventos pequenos: shows em bar, workshops e meetups. Este repositório implementa as features em waves; as **cinco features F01–F05** estão implementadas, avaliadas independentemente e concluídas (`done` em `project-state.json`), e os gates estão verdes.
 
 ## Como rodar
 
@@ -39,7 +39,7 @@ A seed é idempotente: pode ser executada em toda subida e novamente sem duplica
 | Organizador B | `organizador.b@catraca.local` | `catraca123` |
 | Participante | `participante@catraca.local` | `catraca123` |
 
-Chave de parceiro: `catraca-partner-key` (também em `.env.example`). Não há chave real de pagamento; o gateway é simulado e assíncrono. Cartões de teste: final `0001` aprova em 2–5 s, `0002` recusa em 2–5 s, `0003` aprova em 30–40 s, `0004` recusa em 30–40 s e qualquer outro final recusa em 2–5 s.
+Chave do parceiro (`X-Api-Key`): `catraca-partner-key` (mesmo valor de `PARTNER_API_KEY` em `.env.example`). Não há chave real de pagamento; o gateway é simulado e assíncrono. Cartões de teste: final `0001` aprova em 2–5 s, `0002` recusa em 2–5 s, `0003` aprova em 30–40 s, `0004` recusa em 30–40 s e qualquer outro final recusa em 2–5 s.
 
 ## API de parceiros
 
@@ -82,8 +82,8 @@ Erros do contrato: `422 {"error":"invalid_request"}`, `404 {"error":"event_not_a
 | `docs/features/F03-partner-api/` | `spec.md`, `plan.md` e `contract.md` da F03. |
 | `docs/features/F04-checkin-dashboard/` | `spec.md`, `plan.md` e `contract.md` da F04. |
 | `docs/features/F05-event-cancellation/` | `spec.md`, `plan.md` e `contract.md` da F05. |
-| `reports/` | Relatórios independentes `eval-NNN.md`; ainda não há relatório da F01–F05 (ver `reports/README.md`). |
-| `project-state.json` | Memória do projeto: status e relatório mais recente por feature. |
+| `reports/` | Relatórios independentes imutáveis `eval-NNN.md` (`eval-001.md` a `eval-005.md`) e `reports/README.md`. |
+| `project-state.json` | Memória do projeto: status `done` e caminho do relatório mais recente (`latestReport`) de cada feature. |
 | `scripts/up.sh`, `scripts/down.sh`, `scripts/gates.sh` | Harness oficial. |
 | `compose.yml` | PostgreSQL 16 (`db`) e app (`app`). Volume nomeado `catraca_pgdata`. |
 | `Dockerfile` | Imagem Node.js LTS do app. |
@@ -93,22 +93,32 @@ Erros do contrato: `422 {"error":"invalid_request"}`, `404 {"error":"event_not_a
 | `src/` | Aplicação Fastify/TypeScript/EJS, incluindo `src/seed.ts` (seed idempotente). |
 | `tests/` | Testes unitários e de integração executados pelos gates. |
 
-## Decisões de arquitetura
+### Documentação e avaliação por feature
 
-- **Stack:** Node.js LTS, TypeScript `strict`, Fastify, EJS renderizado no servidor e `pg` com SQL explícito. Não há SPA, ORM ou framework de front-end.
+| Feature | Spec | Plano | Contrato | Relatório independente |
+|---|---|---|---|---|
+| F01 — foundation-events | `docs/features/F01-foundation-events/spec.md` | `docs/features/F01-foundation-events/plan.md` | `docs/features/F01-foundation-events/contract.md` | `reports/eval-001.md` |
+| F02 — purchase-gateway | `docs/features/F02-purchase-gateway/spec.md` | `docs/features/F02-purchase-gateway/plan.md` | `docs/features/F02-purchase-gateway/contract.md` | `reports/eval-002.md` |
+| F03 — partner-api | `docs/features/F03-partner-api/spec.md` | `docs/features/F03-partner-api/plan.md` | `docs/features/F03-partner-api/contract.md` | `reports/eval-003.md` |
+| F04 — checkin-dashboard | `docs/features/F04-checkin-dashboard/spec.md` | `docs/features/F04-checkin-dashboard/plan.md` | `docs/features/F04-checkin-dashboard/contract.md` | `reports/eval-004.md` |
+| F05 — event-cancellation | `docs/features/F05-event-cancellation/spec.md` | `docs/features/F05-event-cancellation/plan.md` | `docs/features/F05-event-cancellation/contract.md` | `reports/eval-005.md` |
+
+## Decisões técnicas e de arquitetura
+
+- **Stack e por quê:** Node.js LTS com TypeScript `strict`, Fastify, EJS renderizado no servidor e PostgreSQL 16 acessado por `pg` com SQL explícito e migrations SQL versionadas. Essa combinação mantém o MVP em um único processo HTTP (interface e API de parceiros), com HTML server-side sem SPA/framework de front-end e com transações e locks do PostgreSQL visíveis no código — requisito direto de R07, que um ORM poderia esconder. Dinheiro é inteiro em centavos (`priceCents`/`price_paid_cents`), datas usam `timestamptz` e IDs externos são strings opacas (`evt_...`, `tkt_...`).
 - **Banco e subida:** PostgreSQL 16 como serviço `db` do `compose.yml`; o app roda no mesmo Compose. O entrypoint executa migrations, seed e só então abre a porta.
 - **Migrations:** runner SQL próprio, forward-only, com advisory lock e checksum em `schema_migrations`. Migration alterada depois de aplicada aborta a subida.
 - **Sessão:** token opaco aleatório de 32 bytes; o banco guarda apenas SHA-256. Cookie `catraca_session` com `HttpOnly`, `SameSite=Lax`, `Path=/` e 7 dias.
 - **Senha:** `scrypt` (`N=16384`, `r=8`, `p=1`) com salt aleatório e comparação em tempo constante.
 - **R03 (piso de lotação):** a edição roda em transação, trava a linha do evento com `SELECT ... FOR UPDATE`, conta `tickets` com status `pending` e `confirmed` e rejeita lotação abaixo do ocupado. Editar preço não toca em `tickets.price_paid_cents`.
 - **R13 (isolamento):** toda leitura/escrita de organizador filtra por `organizer_id` da sessão. Evento alheio ou inexistente responde 404 sem dados; participante recebe 403; visitante é enviado ao login.
-- **R07 (concorrência):** o motor de compra roda em uma transação com `SELECT ... FOR UPDATE` na linha do evento antes de contar `pending + confirmed` e inserir o ingresso. A vitrine e a futura API de parceiros usam o mesmo serviço. O teste de aceite dispara 30 compras simultâneas em evento de lotação 5, duas vezes, e exige exatamente 5 aceites e 25 recusas.
+- **R07 (lotação sob concorrência):** toda compra — vitrine ou API de parceiros — passa pelo mesmo serviço transacional. A transação faz `BEGIN`, trava a linha do evento com `SELECT ... FOR UPDATE`, valida que o evento está `published` e não cancelado, conta os ingressos `pending + confirmed`, recusa com `sold_out`/`Ingressos esgotados` se `ocupadas >= capacity`, insere um único ingresso `pending` e só então faz `COMMIT` e responde. O lock serializa compradores concorrentes na mesma linha do evento, então não há decisão de venda baseada em contagem sem lock, cache ou memória. O teste de prova dispara 30 compras simultâneas em um evento de lotação 5, em duas rodadas com eventos novos, e exige exatamente 5 aceites e 25 recusas em cada uma. A edição de lotação (R03) usa o mesmo lock e a mesma contagem para impedir reduzir a lotação abaixo do ocupado.
 - **Disponibilidade (R05):** uma única consulta/definição conta `pending + confirmed`; `availableSeats` é `max(capacity - ocupadas, 0)` e evento cancelado tem 0. A vitrine, o detalhe e a compra compartilham essa definição; a compra sempre reconta sob lock.
-- **Gateway simulado:** assíncrono via timer em processo, resultado determinado pelo final do cartão, sem persistir o número completo nem criar tabela de jobs. O callback é condicional (`UPDATE ... WHERE id=$1 AND status='pending'`), então respostas tardias não sobrescrevem `cancelled`/`refunded`. `GATEWAY_DELAY_SCALE=1` é o padrão; testes automatizados usam escala pequena.
+- **Gateway assíncrono simulado:** a compra valida o cartão (exatamente 16 dígitos, sem persistir o número completo), cria o ingresso `pending` e responde imediatamente; um timer em background agenda o callback conforme o final do cartão e `GATEWAY_DELAY_SCALE` (padrão obrigatório `1`): `0001` aprova em 2–5 s, `0002`/outros recusam em 2–5 s, `0003` aprova em 30–40 s e `0004` recusa em 30–40 s. O callback é condicional — `UPDATE tickets SET status = $1 WHERE id = $2 AND status = 'pending'` — então uma resposta tardia não sobrescreve `cancelled`/`refunded`; a recusa vira `declined` e libera a vaga sem deletar o ingresso. Não há chave real de pagamento nem tabela de jobs.
 - **API de parceiros (F03):** adaptador HTTP fino sob `/api/partner`, autenticado por `X-Api-Key` comparado ao SHA-256 da seed. A listagem usa a disponibilidade da F02, a compra chama o mesmo `purchaseTicket` e a consulta lê os ingressos de qualquer canal. O prefixo sempre responde JSON e não usa sessão/cookie.
 - **Check-in e painel (F04):** check-in em transação com lookup escopado por evento, `FOR SHARE` na linha do evento (serializa com o cancelamento da F05), validações na ordem exata de R10 e update condicional de `checked_in_at`. O painel usa uma única agregação por evento: confirmados, pendentes, check-ins, disponibilidade R05, receita por `price_paid_cents` e estornados; evento cancelado zera tudo menos estornados.
 - **Cancelamento (F05):** `POST /organizer/events/:id/cancel` trava a linha do evento com `FOR UPDATE`, exige `published` e grava `cancelled`/`cancelled_at`; um único `UPDATE ... CASE` transiciona `confirmed → refunded` e `pending → cancelled`. O evento é terminal e o segundo POST é no-op. O callback condicional da F02 impede que respostas tardias sobrescrevam os estados finais.
-- **Avaliação independente:** quem implementou não avalia. F01–F05 serão avaliadas por agentes separados contra os respectivos `contract.md`; os relatórios gerados em `reports/` são imutáveis após o commit.
+- **Avaliação isolada do implementador:** quem implementou não avalia. Cada feature F01–F05 foi avaliada por um agente em sessão/subagente novo, com contexto separado do implementador, executando o `contract.md` correspondente contra o produto real e registrando evidências em um relatório próprio (`reports/eval-001.md` a `reports/eval-005.md`). Os relatórios são imutáveis após o commit que os cria (correções geram novo `eval-NNN.md`) e `project-state.json` só marca `done` com `latestReport` existente e aprovado.
 
 ## Testes
 
@@ -132,6 +142,10 @@ npm run build
 npm run test        # integração é pulada sem TEST_DATABASE_URL
 ```
 
-## PRs da wave paralela
+## PRs da Wave 3 (paralela)
 
-As cinco features da Wave 3 (F03/F04/F05) estão implementadas, mas ainda não há PRs da wave paralela. A implementação atual está na branch `feat/F05-event-cancellation`. Os links serão adicionados ao README quando a Wave 3 for integrada por PRs.
+As três features da Wave 3 foram implementadas em branches/worktrees paralelas a partir da mesma `main` e integradas por PRs separados:
+
+- **F03 — partner-api:** https://github.com/yagoportela/catraca-mvp/pull/1
+- **F04 — checkin-dashboard:** https://github.com/yagoportela/catraca-mvp/pull/2
+- **F05 — event-cancellation:** https://github.com/yagoportela/catraca-mvp/pull/3
