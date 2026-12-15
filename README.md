@@ -24,7 +24,7 @@ Pré-requisitos:
 | Nome | Endereço |
 |---|---|
 | `$WEB` | `http://localhost:3000` |
-| `$API` | `http://localhost:3000/api/partner` — API de parceiros da F03 |
+| `$API` |`http://localhost:3000` (rotas da API de parceiros em `/api/partner/*`) |
 | Health | `http://localhost:3000/health` e `http://localhost:3000/health/ready` |
 
 Atualmente existem a vitrine pública `/`, o detalhe `/events/:id`, a compra `POST /events/:id/purchase`, “Meus ingressos” `/tickets`, cadastro/login/logout de participante, login de organizador, lista de eventos do organizador, criação/edição/publicação, a página de gestão em `/organizer/events/:id` com check-in, painel e cancelamento, e a API de parceiros.
