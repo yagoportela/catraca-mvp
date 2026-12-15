@@ -82,7 +82,7 @@
       "id": "F05",
       "name": "F05-event-cancellation",
       "wave": 3,
-      "status": "pending",
+      "status": "implemented",
       "latestReport": null,
       "directory": "docs/features/F05-event-cancellation",
       "spec": "docs/features/F05-event-cancellation/spec.md",

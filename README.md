@@ -1,6 +1,6 @@
 # Catraca
 
-MVP de venda de ingressos para eventos pequenos: shows em bar, workshops e meetups. Este repositório implementa as features em waves; no estado atual, a **F01 — foundation-events (Wave 1)**, a **F02 — purchase-gateway (Wave 2)**, a **F03 — partner-api (Wave 3)** e a **F04 — checkin-dashboard (Wave 3)** estão implementadas e os gates estão verdes. As features ainda **não** foram marcadas como `done`: falta a avaliação independente.
+MVP de venda de ingressos para eventos pequenos: shows em bar, workshops e meetups. Este repositório implementa as features em waves; no estado atual, as **cinco features F01–F05** estão implementadas e os gates estão verdes. As features ainda **não** foram marcadas como `done`: falta a avaliação independente.
 
 ## Como rodar
 
@@ -27,7 +27,7 @@ Pré-requisitos:
 | `$API` | `http://localhost:3000/api/partner` — API de parceiros da F03 |
 | Health | `http://localhost:3000/health` e `http://localhost:3000/health/ready` |
 
-Atualmente existem a vitrine pública `/`, o detalhe `/events/:id`, a compra `POST /events/:id/purchase`, “Meus ingressos” `/tickets`, cadastro/login/logout de participante, login de organizador, lista de eventos do organizador, criação/edição/publicação, a página de gestão em `/organizer/events/:id` com check-in e painel, e a API de parceiros. O cancelamento entra na feature seguinte.
+Atualmente existem a vitrine pública `/`, o detalhe `/events/:id`, a compra `POST /events/:id/purchase`, “Meus ingressos” `/tickets`, cadastro/login/logout de participante, login de organizador, lista de eventos do organizador, criação/edição/publicação, a página de gestão em `/organizer/events/:id` com check-in, painel e cancelamento, e a API de parceiros.
 
 ## Credenciais da seed
 
@@ -81,8 +81,8 @@ Erros do contrato: `422 {"error":"invalid_request"}`, `404 {"error":"event_not_a
 | `docs/features/F02-purchase-gateway/` | `spec.md`, `plan.md` e `contract.md` da F02. |
 | `docs/features/F03-partner-api/` | `spec.md`, `plan.md` e `contract.md` da F03. |
 | `docs/features/F04-checkin-dashboard/` | `spec.md`, `plan.md` e `contract.md` da F04. |
-| `docs/features/F05-event-cancellation/` | Artefatos de planejamento da F05. |
-| `reports/` | Relatórios independentes `eval-NNN.md`; ainda não há relatório da F01/F02/F03/F04 (ver `reports/README.md`). |
+| `docs/features/F05-event-cancellation/` | `spec.md`, `plan.md` e `contract.md` da F05. |
+| `reports/` | Relatórios independentes `eval-NNN.md`; ainda não há relatório da F01–F05 (ver `reports/README.md`). |
 | `project-state.json` | Memória do projeto: status e relatório mais recente por feature. |
 | `scripts/up.sh`, `scripts/down.sh`, `scripts/gates.sh` | Harness oficial. |
 | `compose.yml` | PostgreSQL 16 (`db`) e app (`app`). Volume nomeado `catraca_pgdata`. |
@@ -107,7 +107,8 @@ Erros do contrato: `422 {"error":"invalid_request"}`, `404 {"error":"event_not_a
 - **Gateway simulado:** assíncrono via timer em processo, resultado determinado pelo final do cartão, sem persistir o número completo nem criar tabela de jobs. O callback é condicional (`UPDATE ... WHERE id=$1 AND status='pending'`), então respostas tardias não sobrescrevem `cancelled`/`refunded`. `GATEWAY_DELAY_SCALE=1` é o padrão; testes automatizados usam escala pequena.
 - **API de parceiros (F03):** adaptador HTTP fino sob `/api/partner`, autenticado por `X-Api-Key` comparado ao SHA-256 da seed. A listagem usa a disponibilidade da F02, a compra chama o mesmo `purchaseTicket` e a consulta lê os ingressos de qualquer canal. O prefixo sempre responde JSON e não usa sessão/cookie.
 - **Check-in e painel (F04):** check-in em transação com lookup escopado por evento, `FOR SHARE` na linha do evento (serializa com o cancelamento da F05), validações na ordem exata de R10 e update condicional de `checked_in_at`. O painel usa uma única agregação por evento: confirmados, pendentes, check-ins, disponibilidade R05, receita por `price_paid_cents` e estornados; evento cancelado zera tudo menos estornados.
-- **Avaliação independente:** quem implementou não avalia. F01, F02, F03 e F04 serão avaliadas por agentes separados contra os respectivos `contract.md`; os relatórios gerados em `reports/` são imutáveis após o commit.
+- **Cancelamento (F05):** `POST /organizer/events/:id/cancel` trava a linha do evento com `FOR UPDATE`, exige `published` e grava `cancelled`/`cancelled_at`; um único `UPDATE ... CASE` transiciona `confirmed → refunded` e `pending → cancelled`. O evento é terminal e o segundo POST é no-op. O callback condicional da F02 impede que respostas tardias sobrescrevam os estados finais.
+- **Avaliação independente:** quem implementou não avalia. F01–F05 serão avaliadas por agentes separados contra os respectivos `contract.md`; os relatórios gerados em `reports/` são imutáveis após o commit.
 
 ## Testes
 
@@ -120,7 +121,7 @@ Erros do contrato: `422 {"error":"invalid_request"}`, `404 {"error":"event_not_a
 5. roda `npm run typecheck` e `npm test` dentro do container;
 6. derruba o banco de teste e o serviço efêmero ao final.
 
-A suíte cobre parsers de preço/data/lotação, hash de senha, sessão, guards, migrations/seed, cadastro/login/logout, criação/edição/publicação de eventos, R13, piso de lotação, preço histórico, constraints do schema, cartão, decisão/delay do gateway, disponibilidade, vitrine, compra, “Meus ingressos”, isolamento entre participantes, callback condicional, concorrência de compra/publicação, autenticação da API de parceiros, validação/precedência de erros, serialização exata, compra/consulta de ingressos, concorrência 30/5 pela API, mensagens/ordem de R10, atomicidade de check-in, painel R12 e evento cancelado. O teste de R07 dispara 30 compras simultâneas em evento de lotação 5, duas vezes, e exige 5 aceites e 25 recusas em cada rodada. O check-in concorrente executa 10 tentativas no mesmo código e exige exatamente uma `Entrada liberada`. Os testes de integração usam `TEST_DATABASE_URL` e só rodam no banco descartável.
+A suíte cobre parsers de preço/data/lotação, hash de senha, sessão, guards, migrations/seed, cadastro/login/logout, criação/edição/publicação de eventos, R13, piso de lotação, preço histórico, constraints do schema, cartão, decisão/delay do gateway, disponibilidade, vitrine, compra, “Meus ingressos”, isolamento entre participantes, callback condicional, concorrência de compra/publicação, autenticação da API de parceiros, validação/precedência de erros, serialização exata, compra/consulta de ingressos, concorrência 30/5 pela API, mensagens/ordem de R10, atomicidade de check-in, painel R12, evento cancelado, transições em massa, idempotência, callback tardio e corrida compra×cancelamento. O teste de R07 dispara 30 compras simultâneas em evento de lotação 5, duas vezes, e exige 5 aceites e 25 recusas em cada rodada. O check-in concorrente executa 10 tentativas no mesmo código e exige exatamente uma `Entrada liberada`. Os testes de integração usam `TEST_DATABASE_URL` e só rodam no banco descartável.
 
 ## Desenvolvimento local
 
@@ -133,4 +134,4 @@ npm run test        # integração é pulada sem TEST_DATABASE_URL
 
 ## PRs da wave paralela
 
-A Wave 3 (F03/F04/F05) está em andamento; F03 e F04 estão implementadas, mas F05 ainda não. Portanto ainda não há PRs da wave paralela. A implementação atual está na branch `feat/F04-checkin-dashboard`. Os links serão adicionados ao README quando a Wave 3 for integrada.
+As cinco features da Wave 3 (F03/F04/F05) estão implementadas, mas ainda não há PRs da wave paralela. A implementação atual está na branch `feat/F05-event-cancellation`. Os links serão adicionados ao README quando a Wave 3 for integrada por PRs.
